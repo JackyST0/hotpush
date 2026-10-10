@@ -137,6 +137,91 @@ class RSSFetcher:
             icon=source_config.get("icon")
         )
 
+
+    async def fetch_thepaper_hot(self) -> Optional[HotList]:
+        """澎湃热榜：详情页常 403，改走 contentapi 热榜接口。"""
+        source_id = "thepaper"
+        source_info = get_source_info(source_id)
+        source_name = source_info.get("name", "澎湃新闻")
+        api_url = "https://cache.thepaper.cn/contentapi/wwwIndex/rightSidebar"
+        headers = {
+            **self.HEADERS,
+            "Accept": "application/json, text/plain, */*",
+            "Referer": "https://www.thepaper.cn/",
+            "Origin": "https://www.thepaper.cn",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.get(api_url, headers=headers)
+                response.raise_for_status()
+                payload = response.json()
+            hot_news = ((payload or {}).get("data") or {}).get("hotNews") or []
+            if not hot_news:
+                logger.error(f"[{source_name}] 热榜接口无数据")
+                return None
+
+            items = []
+            for entry in hot_news[:50]:
+                cont_id = str(entry.get("contId") or "").strip()
+                title = (entry.get("name") or "").strip()
+                if not title:
+                    continue
+                link = (entry.get("link") or "").strip()
+                if not link and cont_id:
+                    link = f"https://www.thepaper.cn/newsDetail_forward_{cont_id}"
+                item_id = hashlib.md5(f"{source_id}:{link or title}".encode()).hexdigest()[:12]
+                hot_score = None
+                for key in ("interactionNum", "praiseTimes"):
+                    raw = entry.get(key)
+                    if raw not in (None, ""):
+                        hot_score = str(raw).strip()
+                        if hot_score:
+                            break
+                        hot_score = None
+                items.append(
+                    HotItem(
+                        id=item_id,
+                        title=title,
+                        url=link,
+                        hot_score=hot_score,
+                        source=source_id,
+                        published=None,
+                        description=None,
+                        image=entry.get("pic") or entry.get("smallPic"),
+                    )
+                )
+
+            if not items:
+                logger.error(f"[{source_name}] 解析后无条目")
+                return None
+
+            logger.info(f"[{source_name}] 获取成功，共 {len(items)} 条")
+            cache.incr_fetch_count(source_id)
+            hot_list = HotList(
+                source=source_id,
+                source_name=source_name,
+                items=items,
+                updated_at=datetime.now(),
+                icon=source_info.get("icon"),
+            )
+            try:
+                db.save_snapshot(source_id, items)
+            except Exception as e:
+                logger.warning(f"[{source_name}] 保存快照失败: {e}")
+            if cache.is_available():
+                cache_data = {
+                    "source": hot_list.source,
+                    "source_name": hot_list.source_name,
+                    "items": [item.model_dump(mode="json") for item in hot_list.items],
+                    "updated_at": hot_list.updated_at.isoformat() if hot_list.updated_at else None,
+                    "icon": hot_list.icon,
+                }
+                cache.set_hotlist(source_id, cache_data, ttl=settings.redis_cache_ttl)
+            return hot_list
+        except Exception as e:
+            logger.error(f"[{source_name}] 获取失败: {e}")
+            return None
+
     async def fetch_hot_list(self, source_id: str, use_cache: bool = True) -> Optional[HotList]:
         """获取指定源的热榜"""
         source_info = get_source_info(source_id)
@@ -161,6 +246,9 @@ class RSSFetcher:
                     icon=cached_data.get("icon")
                 )
         
+        if source_id == "thepaper":
+            return await self.fetch_thepaper_hot()
+
         route = source_info.get("route")
         result = await self.fetch_feed(route, source_name)
 

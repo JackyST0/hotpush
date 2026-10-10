@@ -100,6 +100,7 @@ HOT_SOURCES = {
     },
     "thepaper": {
         "name": "澎湃新闻",
+        # RSSHub /thepaper/featured 会因详情页 403 失败；后端改为直连 contentapi 热榜
         "route": "/thepaper/featured",
         "icon": _icon("thepaper"),
         "category": "新闻"
