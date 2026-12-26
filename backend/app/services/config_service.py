@@ -3,10 +3,19 @@
 统一管理配置读写，支持数据库配置优先于环境变量配置
 """
 import json
+import re
 from typing import Optional, Dict, Any, List
 from app.services.database import db
 from app.config import settings
 from app.utils.sources import HOT_SOURCES
+
+
+def wxpusher_spt(config: Dict[str, Any]) -> Optional[str]:
+    """只在明确使用环境变量时读取，禁用的渠道不会回退到环境变量。"""
+    value = settings.wxpusher_spt if config.get("use_env") is True else config.get("spt")
+    if isinstance(value, str) and re.fullmatch(r"SPT_[A-Za-z0-9_-]+", value.strip()):
+        return value.strip()
+    return None
 
 
 class ConfigService:
@@ -15,6 +24,7 @@ class ConfigService:
     # 推送渠道名称映射
     PUSH_CHANNEL_NAMES = {
         "telegram": "Telegram",
+        "wxpusher": "WxPusher",
         "discord": "Discord",
         "wecom": "企业微信",
         "feishu": "飞书",
@@ -70,6 +80,9 @@ class ConfigService:
                     "bot_token": settings.telegram_bot_token,
                     "chat_id": settings.telegram_chat_id
                 }
+        elif channel_id == "wxpusher":
+            if wxpusher_spt({"use_env": True}):
+                return {"use_env": True}
         elif channel_id == "discord":
             if settings.discord_webhook_url:
                 return {"webhook_url": settings.discord_webhook_url}
@@ -163,6 +176,8 @@ class ConfigService:
             return bool(channel_config.get("bot_token") and channel_config.get("chat_id"))
         elif channel_id in ["discord", "wecom", "feishu", "dingtalk", "webhook"]:
             return bool(channel_config.get("webhook_url"))
+        elif channel_id == "wxpusher":
+            return bool(wxpusher_spt(channel_config))
         elif channel_id == "email":
             return bool(
                 channel_config.get("smtp_host") and 

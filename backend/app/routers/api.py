@@ -6,6 +6,7 @@ import json
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 from typing import List, Optional
+from app.middleware.auth import require_admin, security
 from app.services.rss_fetcher import rss_fetcher
 from app.services.push_service import push_service
 from app.services.scheduler import run_once
@@ -242,6 +243,7 @@ async def get_push_channels():
     
     all_channels = [
         {"id": "telegram", "name": "Telegram", "configured": PushChannel.TELEGRAM in configured},
+        {"id": "wxpusher", "name": "WxPusher", "configured": PushChannel.WXPUSHER in configured},
         {"id": "discord", "name": "Discord", "configured": PushChannel.DISCORD in configured},
         {"id": "wecom", "name": "企业微信", "configured": PushChannel.WECOM in configured},
         {"id": "feishu", "name": "飞书", "configured": PushChannel.FEISHU in configured},
@@ -254,13 +256,17 @@ async def get_push_channels():
 
 
 @router.post("/push/test")
-async def test_push(channel: str, message: str = "这是一条测试消息"):
+async def test_push(request: Request, channel: str, message: str = "这是一条测试消息"):
     """测试推送"""
     try:
         channel_enum = PushChannel(channel)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"不支持的推送渠道: {channel}")
     
+    if channel_enum == PushChannel.WXPUSHER:
+        # 测试个人收件时沿用配置页的管理员权限，其他渠道保持原有权限。
+        await require_admin(request, await security(request))
+
     push_message = PushMessage(
         title="HotPush 测试推送",
         content=message,

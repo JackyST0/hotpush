@@ -70,6 +70,7 @@ services:
       # 推送渠道配置（取消注释并填写）
       # - TELEGRAM_BOT_TOKEN=your_bot_token
       # - TELEGRAM_CHAT_ID=your_chat_id
+      # - WXPUSHER_SPT=${WXPUSHER_SPT}
       # - DISCORD_WEBHOOK_URL=your_webhook_url
       # - WECOM_WEBHOOK_URL=your_webhook_url
       # - FEISHU_WEBHOOK_URL=your_webhook_url

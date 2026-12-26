@@ -164,6 +164,16 @@
                 </div>
                 <div class="bg-white/5 rounded-lg p-4">
                     <h4 class="text-sm text-white mb-2">
+                        <i class="fas fa-mobile-alt text-gray-400 mr-2"></i>WxPusher
+                    </h4>
+                    <ol class="text-xs text-gray-500 space-y-1.5 list-decimal list-inside">
+                        <li>在 WxPusher 获取自己的个人推送令牌（SPT）</li>
+                        <li>点击配置，填写一个令牌并启用推送</li>
+                        <li>保存后点击测试，在接收端确认收到消息</li>
+                    </ol>
+                </div>
+                <div class="bg-white/5 rounded-lg p-4">
+                    <h4 class="text-sm text-white mb-2">
                         <i class="fab fa-discord text-gray-400 mr-2"></i>Discord
                     </h4>
                     <ol class="text-xs text-gray-500 space-y-1.5 list-decimal list-inside">
@@ -237,6 +247,27 @@
                                 class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 outline-none text-white placeholder-gray-500"
                             >
                         </div>
+                    </template>
+
+                    <!-- WxPusher 配置 -->
+                    <template v-else-if="editingChannel?.id === 'wxpusher'">
+                        <div>
+                            <label for="wxpusher-spt" class="block text-sm font-medium text-gray-400 mb-2">个人推送令牌 (SPT)</label>
+                            <input
+                                id="wxpusher-spt"
+                                type="password"
+                                autocomplete="new-password"
+                                v-model.trim="channelForm.config.spt"
+                                :placeholder="channelForm.config.spt_configured ? '留空沿用当前令牌' : 'SPT_...'"
+                                class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50 outline-none text-white placeholder-gray-500"
+                            >
+                            <p class="text-xs text-gray-400 mt-2">保存并启用后，点击列表中的「测试」会实际发送一条消息。</p>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm text-gray-300">
+                            <input type="checkbox" v-model="channelForm.config.include_titles">
+                            发给 WxPusher 的提醒中附上前 5 条标题（可能含来源名称）
+                        </label>
+                        <p class="text-xs text-gray-400">默认只提醒更新数量或摘要状态，不附上条目标题和链接。</p>
                     </template>
 
                     <!-- 邮件配置 -->
@@ -372,6 +403,7 @@ const isAllSelected = computed(() => {
 const getChannelIcon = (id) => {
     const icons = {
         telegram: 'fab fa-telegram',
+        wxpusher: 'fas fa-mobile-alt',
         discord: 'fab fa-discord',
         wecom: 'fas fa-comments',
         feishu: 'fas fa-feather',
@@ -419,6 +451,13 @@ const validateConfig = () => {
         }
         if (!config.chat_id?.trim()) {
             return { valid: false, message: '请填写 Chat ID' }
+        }
+    } else if (channelId === 'wxpusher') {
+        if (!config.spt && !config.spt_configured) {
+            return { valid: false, message: '请填写个人推送令牌' }
+        }
+        if (config.spt && !/^SPT_[A-Za-z0-9_-]+$/.test(config.spt)) {
+            return { valid: false, message: '请填写以 SPT_ 开头的个人推送令牌' }
         }
     } else if (channelId === 'email') {
         if (!config.smtp_host?.trim()) {

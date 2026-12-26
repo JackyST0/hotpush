@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Dict, Any, List, Optional
 
-from app.services.config_service import config_service
+from app.services.config_service import config_service, wxpusher_spt
 from app.services.push_service import push_service
 from app.models.schemas import PushMessage, PushChannel
 from app.middleware.auth import require_auth, require_admin
@@ -70,6 +70,11 @@ async def get_push_channels(_: dict = Depends(require_auth)):
 
 def _mask_push_config(channel_id: str, config: Dict[str, Any]) -> Dict[str, Any]:
     """对推送配置进行脱敏处理"""
+    if channel_id == "wxpusher":
+        return {
+            "spt_configured": bool(wxpusher_spt(config)),
+            "include_titles": config.get("include_titles") is True,
+        }
     masked = {}
     for key, value in config.items():
         if isinstance(value, str) and len(value) > 10:
@@ -89,13 +94,16 @@ async def get_push_channel(
     _: dict = Depends(require_auth)
 ):
     """获取指定推送渠道配置"""
-    channel = config_service.get_push_channel_config(channel_id)
-    if not channel:
+    if channel_id not in config_service.PUSH_CHANNEL_NAMES:
         raise HTTPException(status_code=404, detail=f"未找到渠道: {channel_id}")
 
-    # 脱敏处理
+    channel = config_service.get_push_channel_config(channel_id)
+    if not channel or channel["id"] != channel_id:
+        raise HTTPException(status_code=404, detail=f"未找到渠道: {channel_id}")
+
+    # 与列表接口一致，按实际记录的渠道类型处理返回字段。
     if channel.get("config"):
-        channel["config"] = _mask_push_config(channel_id, channel["config"])
+        channel["config"] = _mask_push_config(channel["id"], channel["config"])
 
     return channel
 
@@ -125,6 +133,22 @@ async def update_push_channel(
                 if field in old_config:
                     config[field] = old_config[field]
     
+    if channel_id == "wxpusher":
+        # 仅接受新令牌或保留本渠道的旧配置。不要把环境变量的值复制到数据库。
+        spt = config.get("spt", "")
+        include_titles = config.get("include_titles") is True
+        if not isinstance(spt, str) or (spt.strip() and not wxpusher_spt({"spt": spt})):
+            raise HTTPException(status_code=400, detail="请填写有效的个人推送令牌")
+        if spt.strip():
+            config = {"spt": spt.strip()}
+        elif config.get("spt_configured") is True and existing_config:
+            config = dict(existing_config["config"])
+        else:
+            config = {}
+        config["include_titles"] = include_titles
+        if channel_config.enabled and not wxpusher_spt(config):
+            raise HTTPException(status_code=400, detail="WxPusher 需要个人推送令牌")
+
     # 只有启用时才验证必填字段
     if channel_config.enabled:
         if channel_id == "telegram":

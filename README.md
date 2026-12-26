@@ -72,7 +72,7 @@
 <details>
 <summary><b>📨 推送配置 - 多渠道推送</b></summary>
 
-配置 Telegram、Discord、企业微信、飞书、钉钉、邮件、Webhook 等推送渠道，并选择参与推送的数据源。
+配置 Telegram、WxPusher、Discord、企业微信、飞书、钉钉、邮件、Webhook 等推送渠道，并选择参与推送的数据源。
 
 <img src="docs/images/push-config.png" width="800"/>
 </details>
@@ -126,6 +126,7 @@
 | 渠道 | 状态 | 配置难度 |
 |------|------|---------|
 | Telegram | ✅ | ⭐ 简单 |
+| [WxPusher](docs/push-channels.md#wxpusher) | ✅ | ⭐ 简单 |
 | Discord | ✅ | ⭐ 简单 |
 | 企业微信 | ✅ | ⭐⭐ 中等 |
 | 飞书 | ✅ | ⭐⭐ 中等 |

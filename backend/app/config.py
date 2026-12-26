@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     telegram_bot_token: Optional[str] = None
     telegram_chat_id: Optional[str] = None
     
+    wxpusher_spt: Optional[str] = None
     discord_webhook_url: Optional[str] = None
     
     email_smtp_host: Optional[str] = None

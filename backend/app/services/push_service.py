@@ -1,6 +1,6 @@
 """
 推送服务
-支持多渠道推送：Telegram、Discord、Email、Webhook、企业微信、飞书、钉钉
+支持多渠道推送：Telegram、Discord、Email、Webhook、企业微信、飞书、钉钉、WxPusher
 支持从数据库读取配置，优先于环境变量配置
 """
 import httpx
@@ -533,6 +533,57 @@ class DingTalkPusher(BasePusher):
         return "\n".join(lines)
 
 
+class WxPusher(BasePusher):
+    """单个个人推送令牌，每次更新合并为一条纯文本提醒。"""
+
+    def is_configured(self) -> bool:
+        from app.services.config_service import wxpusher_spt
+
+        return bool(wxpusher_spt(self._config))
+
+    def _format_message(self, message: PushMessage) -> str:
+        if message.source == "test":
+            return "HotPush 测试推送"
+        if not message.items:
+            return "HotPush 热榜摘要已生成"
+        kind = "热榜摘要" if message.source in ("digest", "ai_digest") else "热榜更新"
+        lines = [f"HotPush {kind} · 本次 {len(message.items)} 条"]
+        if self._config.get("include_titles") is True:
+            for item in message.items[:5]:
+                title = " ".join(item.title.split())
+                lines.append(title if len(title) <= 80 else title[:79] + "…")
+        return "\n".join(lines)
+
+    async def push(self, message: PushMessage) -> bool:
+        from app.services.config_service import wxpusher_spt
+
+        token = wxpusher_spt(self._config)
+        if not token:
+            return False
+        payload = {"spt": token, "contentType": 1, "content": self._format_message(message)}
+        try:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+                response = await client.post(
+                    "https://wxpusher.zjiecode.com/api/send/message/simple-push", json=payload
+                )
+                if response.status_code != 200:
+                    logger.warning("WxPusher 请求失败，HTTP %d", response.status_code)
+                    return False
+                result = response.json()
+        except (httpx.HTTPError, OSError, ValueError, RecursionError):
+            logger.warning("WxPusher 请求失败或响应格式异常")
+            return False
+
+        def accepted(item):
+            return isinstance(item, dict) and item.get("code") == 1000 and item.get("success", True) is True
+
+        targets = result.get("data") if accepted(result) else None
+        if not isinstance(targets, list) or len(targets) != 1 or not accepted(targets[0]):
+            logger.warning("WxPusher 未确认接收")
+            return False
+        return True
+
+
 class WebhookPusher(BasePusher):
     """通用 Webhook 推送"""
 
@@ -726,6 +777,7 @@ class PushService:
             PushChannel.FEISHU: FeishuPusher(),
             PushChannel.DINGTALK: DingTalkPusher(),
             PushChannel.WEBHOOK: WebhookPusher(),
+            PushChannel.WXPUSHER: WxPusher(),
             PushChannel.EMAIL: EmailPusher(),
         }
         # 初始化时加载配置

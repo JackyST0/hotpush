@@ -16,6 +16,7 @@ class PushChannel(str, Enum):
     WECOM = "wecom"
     FEISHU = "feishu"
     DINGTALK = "dingtalk"
+    WXPUSHER = "wxpusher"
 
 
 class HotItem(BaseModel):

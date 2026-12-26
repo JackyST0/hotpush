@@ -14,9 +14,10 @@ class TestPushChannel:
         assert PushChannel.WECOM == "wecom"
         assert PushChannel.FEISHU == "feishu"
         assert PushChannel.DINGTALK == "dingtalk"
+        assert PushChannel.WXPUSHER == "wxpusher"
 
     def test_channel_count(self):
-        assert len(PushChannel) == 7
+        assert len(PushChannel) == 8
 
 
 class TestHotItem:
